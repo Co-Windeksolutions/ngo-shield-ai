@@ -1,0 +1,50 @@
+Dec 26 17:52:02 server2 sudo[9363]: Modified account for frank
+Dec 26 17:23:02 server1 sshd[3781]: Accepted password for eve from 10.0.0.5 port 54323 ssh2
+Dec 26 17:28:02 server2 sshd[1909]: Failed password for bob from 10.0.0.5 port 54321 ssh2
+Dec 26 17:56:02 server2 sshd[9708]: Accepted publickey for bob from 192.168.2.200 port 54324 ssh2
+Dec 26 16:59:02 server1 sshd[7626]: Login session for eve from 192.168.2.200
+Dec 26 17:21:02 server1 sshd[7270]: Invalid user bob from 192.168.2.200 port 54322 ssh2
+Dec 26 17:14:02 server1 login[9501]: Connection established for frank from 10.0.1.15
+Dec 26 18:02:02 server2 sudo[7121]: Login session for john from 192.168.2.200
+Dec 26 17:06:02 server1 sudo[3798]: Connection closed by diana [preauth]
+Dec 26 17:33:02 webserver login[7440]: Connection closed by alice [preauth]
+Dec 26 17:18:02 server1 login[8672]: Failed password for bob from 192.168.1.100 port 54321 ssh2
+Dec 26 17:26:02 server1 sshd[9212]: Successful login for frank from 10.0.0.5
+Dec 26 17:32:02 server2 sudo[2233]: User charlie granted administrative privileges
+Dec 26 18:13:02 webserver sshd[4238]: Failed login for diana from 10.0.0.5 via ssh
+Dec 26 18:06:02 webserver login[6106]: Modified account for john
+Dec 26 17:37:02 webserver sudo[3521]: Failed login for bob from 172.16.1.88 via ssh
+Dec 26 17:13:02 webserver sudo[1550]: Accepted publickey for john from 10.0.1.15 port 54324 ssh2
+Dec 26 16:52:02 server1 sshd[7785]: Added user alice to group wheel
+Dec 26 17:45:02 webserver sudo[1754]: Authentication failure for charlie from 172.16.1.88
+Dec 26 17:54:02 server1 sudo[4520]: Connection established for bob from 172.16.1.88
+Dec 26 17:40:02 webserver login[5135]: Invalid user john from 10.0.1.15 port 54322 ssh2
+Dec 26 17:27:02 server2 sshd[4721]: Accepted password for grace from 172.16.0.42 port 54323 ssh2
+Dec 26 16:56:02 webserver login[1875]: Failed password for charlie from 192.168.1.100 port 54321 ssh2
+Dec 26 17:30:02 server2 sshd[1693]: Failed password for eve from 192.168.2.200 port 54321 ssh2
+Dec 26 17:53:02 server1 sshd[5283]: Invalid user bob from 192.168.2.200 port 54322 ssh2
+Dec 26 18:16:02 server2 login[8383]: Failed login for diana from 192.168.1.100 via ssh
+Dec 26 17:17:02 server1 sudo[7972]: Failed login for frank from 192.168.2.200 via ssh
+Dec 26 18:14:02 webserver login[7633]: Authentication failure for eve from 10.0.1.15
+Dec 26 16:55:02 server2 sshd[7026]: Successful login for bob from 172.16.1.88
+Dec 26 17:58:02 webserver login[3486]: user bob added to group sudo
+Dec 26 17:48:02 server1 sshd[6537]: Failed login for grace from 172.16.0.42 via ssh
+Dec 26 17:46:02 webserver sudo[2364]: Accepted publickey for alice from 172.16.0.42 port 54324 ssh2
+Dec 26 18:17:02 server2 sshd[6929]: Failed login for charlie from 10.0.1.15 via ssh
+Dec 26 17:21:02 webserver login[1780]: Authentication failure for frank from 10.0.1.15
+Dec 26 17:56:02 webserver login[9957]: Modified account for diana
+Dec 26 18:25:02 server2 login[4426]: user grace added to group sudo
+Dec 26 17:43:02 webserver sshd[6946]: Connection closed by grace [preauth]
+Dec 26 17:37:02 webserver sudo[8928]: Connection established for john from 172.16.0.42
+Dec 26 16:50:02 webserver sshd[6420]: Modified account for bob
+Dec 26 16:57:02 server2 login[8740]: Authentication failure for frank from 192.168.1.100
+Dec 26 16:51:02 server1 sshd[2951]: Failed password for grace from 192.168.2.200 port 54321 ssh2
+Dec 26 16:55:02 webserver login[3787]: Accepted publickey for grace from 10.0.1.15 port 54324 ssh2
+Dec 26 17:46:02 server2 login[8944]: Connection closed by john [preauth]
+Dec 26 18:05:02 server2 sudo[7944]: Invalid user charlie from 192.168.2.200 port 54322 ssh2
+Dec 26 17:35:02 server1 sudo[1930]: Modified account for charlie
+Dec 26 17:17:02 webserver sshd[5060]: Login session for bob from 10.0.1.15
+Dec 26 18:15:02 server1 sshd[2082]: Failed password for grace from 10.0.1.15 port 54321 ssh2
+Dec 26 17:09:02 server1 login[8383]: Failed password for diana from 172.16.1.88 port 54321 ssh2
+Dec 26 17:50:02 webserver sshd[4252]: Connection closed by charlie [preauth]
+Dec 26 18:03:02 server1 sudo[1455]: Failed password for bob from 172.16.1.88 port 54321 ssh2
