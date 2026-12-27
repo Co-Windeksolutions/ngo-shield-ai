@@ -53,7 +53,8 @@ def process_logs(log_lines: List[str]) -> Dict[str, Any]:
     skipped_count = 0
     
     for i, line in enumerate(log_lines, 1):
-        record = parse_log_file.__wrapped__(line, i)  # Call the unwrapped function directly
+        from parser import parse_log_line
+        record = parse_log_line(line, i)
         if record:
             records.append(record)
         else:
@@ -91,7 +92,7 @@ def process_logs(log_lines: List[str]) -> Dict[str, Any]:
         # In a real scenario, this would involve a proper call to LLM
         try:
             # Create prompt for model that includes no raw text
-            prompt = create_model_prompt(alert, redacted_records)
+            prompt = create_model_prompt(alert, [r for r in redacted_records if r['line_id'] in alert['evidence']])
             
             # Check that real sensitive data is NOT in the prompt
             real_data_in_prompt = False
@@ -100,7 +101,7 @@ def process_logs(log_lines: List[str]) -> Dict[str, Any]:
                 
             explained_alerts.append({
                 'alert': alert,
-                'explanation': explanation_provider.generate_explanation(alert, redacted_records),
+                'explanation': explanation_provider.generate_explanation(alert, [r for r in redacted_records if r['line_id'] in alert['evidence']]),
                 'prompt': prompt,
                 'safe_prompt': not real_data_in_prompt
             })
@@ -151,8 +152,8 @@ def main():
         print(f"\n{i}. Rule ID: {alert['rule_id']}")
         print(f"   Severity: {alert['severity']}")
         print(f"   Description: {alert['description']}")
-        print(f"   Explanation: {expl['summary']}")
-        print(f"   Confidence: {expl['confidence']}")
+        print(f"   Explanation: {expl.summary}")
+        print(f"   Confidence: {expl.confidence}")
         print(f"   Safe Prompt: {'✅' if safe_prompt else '❌'}")
         
         # Show prompt for debugging if not safe

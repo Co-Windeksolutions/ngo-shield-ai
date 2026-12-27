@@ -1,178 +1,100 @@
 #!/usr/bin/env python3
 """
 Rules engine for detecting security events in logs.
+
+Time windows are measured between the log events themselves, never against
+the computer's clock. Alerts carry no usernames or IPs, because their
+description is included in the model prompt.
 """
 
-from collections import defaultdict, deque
+from collections import defaultdict
 from datetime import datetime, timedelta
-from typing import List, Dict, Set
-import re
+from typing import Dict, List
+
+DEFAULT_CONFIG = {
+    'auth_failures_threshold': 5,
+    'auth_failures_time_window': 5,  # minutes
+    'auth_success_after_failures_threshold': 5,
+    'auth_success_after_failures_time_window': 10,  # minutes
+}
+
+
+def _event_time(record: Dict) -> datetime:
+    value = record['timestamp']
+    if isinstance(value, datetime):
+        return value
+    return datetime.strptime(f"2000 {value}", "%Y %b %d %H:%M:%S")
 
 
 class RuleEngine:
-    """Main rule engine class for detecting security events."""
-    
+    """Detects AUTH-001, AUTH-002 and ACCT-001."""
+
     def __init__(self, config: Dict = None):
-        """
-        Initialize the rule engine.
-        
-        Args:
-            config: Configuration dictionary with threshold settings
-        """
-        self.config = config or {
-            'auth_failures_threshold': 5,
-            'auth_failures_time_window': 5,  # minutes
-            'auth_success_after_failures_threshold': 5,
-            'auth_success_after_failures_time_window': 10,  # minutes
-        }
-        
-        # Store state for tracking events
-        self.failed_attempts = defaultdict(deque)  # IP -> deque of timestamps
-        self.success_after_failures = defaultdict(deque)  # IP -> deque of failure timestamps + success timestamp
-        
-        # Storage for tracking events that triggered alerts
+        self.config = {**DEFAULT_CONFIG, **(config or {})}
+        self.failures = defaultdict(list)  # IP -> [(time, line_id)]
+        self.open_bursts = {}              # IP -> AUTH-001 alert still growing
         self.alerts = []
-        
+
     def detect_events(self, log_records: List[Dict]) -> List[Dict]:
-        """
-        Detect security events in log records.
-        
-        Args:
-            log_records: List of parsed log records
-            
-        Returns:
-            List of detected alerts with evidence
-        """
-        self.alerts.clear()
-        
-        # Process each record
-        for record in log_records:
-            self._process_record(record)
-            
+        """Process records in time order. State is kept between calls."""
+        self.alerts = []
+        for record in sorted(log_records, key=_event_time):
+            if record['event_type'] == 'authentication_failed':
+                self._handle_failure(record)
+            elif record['event_type'] == 'authentication_success':
+                self._handle_success(record)
+            elif record['event_type'] == 'account_change':
+                self._alert('ACCT-001', 'Medium', 'Account modification detected',
+                            [record['line_id']])
         return self.alerts
-    
-    def _process_record(self, record: Dict):
-        """Process a single log record."""
-        if record['event_type'] == 'authentication_failed':
-            self._handle_failed_auth(record)
-        elif record['event_type'] == 'authentication_success':
-            self._handle_successful_auth(record)
-        elif record['event_type'] == 'account_change':
-            self._handle_account_change(record)
-    
-    def _handle_failed_auth(self, record: Dict):
-        """Handle failed authentication attempts."""
+
+    def _recent(self, ip: str, now: datetime, minutes: int) -> List[int]:
+        start = now - timedelta(minutes=minutes)
+        return [line for time, line in self.failures[ip] if start <= time <= now]
+
+    def _handle_failure(self, record: Dict):
         ip = record['source_ip']
-        timestamp = record['timestamp'] if isinstance(record['timestamp'], datetime) else datetime.now()
-        
         if not ip:
             return
-            
-        # Add to failed attempts queue
-        self.failed_attempts[ip].append(timestamp)
-        
-        # Remove old entries that are outside our time window
-        self._cleanup_old_entries(self.failed_attempts[ip], 
-                                self.config['auth_failures_time_window'])
-        
-        # Check if threshold is met
-        if len(self.failed_attempts[ip]) >= self.config['auth_failures_threshold']:
-            # Create alert for AUTH-001
-            self._create_alert(
-                rule_id='AUTH-001',
-                severity='Medium',
-                description=f'5 or more failed logins from {ip} within 5 minutes',
-                evidence=[record['line_id']]
-            )
-    
-    def _handle_successful_auth(self, record: Dict):
-        """Handle successful authentication attempts."""
+        now = _event_time(record)
+        self.failures[ip].append((now, record['line_id']))
+        minutes = self.config['auth_failures_time_window']
+        recent = self._recent(ip, now, minutes)
+
+        if len(recent) < self.config['auth_failures_threshold']:
+            self.open_bursts.pop(ip, None)
+        elif ip in self.open_bursts:
+            self.open_bursts[ip]['evidence'].append(record['line_id'])
+        else:
+            self.open_bursts[ip] = self._alert(
+                'AUTH-001', 'Medium',
+                f"{self.config['auth_failures_threshold']} or more failed logins "
+                f"from one IP within {minutes} minutes",
+                recent)
+
+    def _handle_success(self, record: Dict):
         ip = record['source_ip']
-        timestamp = record['timestamp'] if isinstance(record['timestamp'], datetime) else datetime.now()
-        
         if not ip:
             return
-            
-        # Check if this login came after failures
-        failures = self.failed_attempts[ip]
-        
-        # Remove old failure entries
-        self._cleanup_old_entries(failures, 
-                                self.config['auth_success_after_failures_time_window'])
-        
-        if len(failures) >= self.config['auth_success_after_failures_threshold']:
-            # Create alert for AUTH-002
-            self._create_alert(
-                rule_id='AUTH-002',
-                severity='High',
-                description=f'Successful login from {ip} after 5 or more failures within 10 minutes',
-                evidence=[record['line_id']]
-            )
-            
-            # Record this success to track it
-            self.success_after_failures[ip].append(timestamp)
-    
-    def _handle_account_change(self, record: Dict):
-        """Handle account creation or group membership changes."""
-        # Create alert for ACCT-001
-        self._create_alert(
-            rule_id='ACCT-001',
-            severity='Medium',
-            description=f'Account modification detected',
-            evidence=[record['line_id']]
-        )
-    
-    def _cleanup_old_entries(self, queue: deque, time_window_minutes: int):
-        """
-        Remove entries older than the time window.
-        
-        Args:
-            queue: Deque of timestamps
-            time_window_minutes: Time window in minutes
-        """
-        cutoff_time = datetime.now() - timedelta(minutes=time_window_minutes)
-        
-        # Remove old entries from the left
-        while queue and queue[0] < cutoff_time:
-            queue.popleft()
-    
-    def _create_alert(self, rule_id: str, severity: str, description: str, evidence: List[int]):
-        """
-        Create and store an alert.
-        
-        Args:
-            rule_id: The rule identifier
-            severity: Severity level
-            description: Description of the alert
-            evidence: List of line IDs that triggered the alert
-        """
-        alert = {
-            'rule_id': rule_id,
-            'severity': severity,
-            'description': description,
-            'evidence': evidence
-        }
-        
-        # Check if we already have an alert for this rule and same evidence
-        # For now, we'll add duplicates to capture all instances
+        minutes = self.config['auth_success_after_failures_time_window']
+        recent = self._recent(ip, _event_time(record), minutes)
+
+        if len(recent) >= self.config['auth_success_after_failures_threshold']:
+            self._alert(
+                'AUTH-002', 'High',
+                f"Successful login after repeated failures from one IP "
+                f"within {minutes} minutes",
+                recent + [record['line_id']])
+            self.failures[ip].clear()
+            self.open_bursts.pop(ip, None)
+
+    def _alert(self, rule_id, severity, description, evidence) -> Dict:
+        alert = {'rule_id': rule_id, 'severity': severity,
+                 'description': description, 'evidence': list(evidence)}
         self.alerts.append(alert)
-
-
-# Global rule engine instance
-_RULE_ENGINE = None
+        return alert
 
 
 def get_rule_engine(config: Dict = None) -> RuleEngine:
-    """
-    Get or create a rule engine instance.
-    
-    Args:
-        config: Configuration dictionary for the rule engine
-        
-    Returns:
-        RuleEngine instance
-    """
-    global _RULE_ENGINE
-    if _RULE_ENGINE is None:
-        _RULE_ENGINE = RuleEngine(config)
-    return _RULE_ENGINE
+    """Return a new engine, so one run never carries over into the next."""
+    return RuleEngine(config)
