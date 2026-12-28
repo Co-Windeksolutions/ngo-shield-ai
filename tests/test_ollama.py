@@ -406,8 +406,10 @@ class TestOllamaProvider(unittest.TestCase):
         record = parse_log_line(line, 1)
         self.assertIsNotNone(record)
         
-        # 2. Redact the record  
-        redacted = get_redactor().redact_log_data_for_model(record)
+        # 2. Redact the record - Fix: reset the shared redactor as requested
+        redactor = get_redactor()
+        redactor.reset_placeholders()  # FIX: Reset the shared state
+        redacted = redactor.redact_log_data_for_model(record)
         self.assertIsNotNone(redacted)
         
         # 3. Patch urlopen with valid reply that cites line 1
