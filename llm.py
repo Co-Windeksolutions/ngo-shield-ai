@@ -5,6 +5,7 @@ LLM interface for generating explanations of security alerts.
 
 import json
 import time
+import urllib.request
 from abc import ABC, abstractmethod
 from typing import Dict, List, Any, Optional
 from dataclasses import dataclass
@@ -17,6 +18,11 @@ class Explanation:
     cited_lines: List[int]
     confidence: str  # high, low, insufficient
     next_steps: List[str]
+
+
+class ExplanationError(Exception):
+    """Custom exception for LLM explanation errors"""
+    pass
 
 
 class LLMProvider(ABC):
@@ -81,15 +87,18 @@ class FakeLLMProvider(LLMProvider):
 class OllamaProvider(LLMProvider):
     """Ollama LLM provider."""
     
-    def __init__(self, model_name: str = "llama3"):
+    def __init__(self, model_name: str = "llama3.2:3b", base_url: str = "http://localhost:11434", timeout: int = 120):
         """
         Initialize the Ollama provider.
         
         Args:
             model_name: Name of the Ollama model to use
+            base_url: Base URL for the Ollama API
+            timeout: Request timeout in seconds
         """
         self.model_name = model_name
-        self.timeout = 30  # seconds
+        self.base_url = base_url
+        self.timeout = timeout
         
     def generate_explanation(self, alert: Dict, evidence: List[Dict]) -> Explanation:
         """
@@ -100,27 +109,120 @@ class OllamaProvider(LLMProvider):
             evidence: Evidence records to include in explanation
             
         Returns:
-            Explanation object, or raises exception on failure
+            Explanation object
+            
+        Raises:
+            ExplanationError: For any failure during explanation generation
         """
         try:
-            # In a real implementation, this would make an HTTP call to Ollama
-            # For now, we'll simulate with a mock response
-            time.sleep(0.1)  # Simulate API delay
+            # Build the prompt for the model
+            prompt = create_model_prompt(alert, evidence)
             
-            # Mock explanation based on rule
-            summary = f"Ollama analysis for rule {alert['rule_id']}: {alert['description']}"
+            # Prepare the request body
+            request_body = {
+                "model": self.model_name,
+                "prompt": prompt,
+                "stream": False,
+                "format": "json"
+            }
             
-            # For demonstration purposes, we'll return a typical response
-            return Explanation(
-                summary=summary,
-                cited_lines=[],
-                confidence="high",
-                next_steps=["Investigate further", "Monitor for similar events"]
+            # Convert request body to JSON
+            json_body = json.dumps(request_body).encode('utf-8')
+            
+            # Create request and set headers
+            url = f"{self.base_url}/api/generate"
+            req = urllib.request.Request(url, data=json_body)
+            req.add_header('Content-Type', 'application/json')
+            
+            # Make the request with timeout
+            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+                # Read the response
+                response_data = response.read().decode('utf-8')
+                
+            # Parse the Ollama response  
+            try:
+                ollama_response = json.loads(response_data)
+            except json.JSONDecodeError:
+                raise ExplanationError("Ollama response is not valid JSON")
+                
+            # Extract the model's JSON response
+            model_json_str = ollama_response.get('response', '')
+            if not model_json_str:
+                raise ExplanationError("Ollama response has no 'response' field")
+                
+            # Parse the model's JSON content
+            try:
+                model_data = json.loads(model_json_str)
+            except json.JSONDecodeError:
+                raise ExplanationError("Model's response is not valid JSON")
+                
+            # Validate the structure of model data
+            if not isinstance(model_data, dict):
+                raise ExplanationError("Model response is not a JSON object")
+                
+            # Check required fields  
+            required_fields = ['summary', 'cited_lines', 'confidence', 'next_steps']
+            for field in required_fields:
+                if field not in model_data:
+                    raise ExplanationError(f"Model response missing required field: {field}")
+                    
+            # Validate cited_lines field
+            cited_lines = model_data['cited_lines']
+            if not isinstance(cited_lines, list):
+                raise ExplanationError("cited_lines must be a list")
+                
+            # Validate that all cited lines are in evidence
+            evidence_line_ids = [record['line_id'] for record in evidence]
+            for line_id in cited_lines:
+                if line_id not in evidence_line_ids:
+                    raise ExplanationError(f"Cited line {line_id} not in evidence")
+                    
+            # Validate confidence
+            confidence = model_data['confidence']
+            if confidence not in ["high", "low", "insufficient"]:
+                raise ExplanationError(f"Invalid confidence level: {confidence}")
+                
+            # Validate summary is not empty
+            if not model_data['summary'].strip():
+                raise ExplanationError("Summary cannot be empty")
+                
+            # Validate next_steps field
+            next_steps = model_data['next_steps'] 
+            if not isinstance(next_steps, list):
+                raise ExplanationError("next_steps must be a list")
+                
+            # Validate each next_step is a string
+            for step in next_steps:
+                if not isinstance(step, str):
+                    raise ExplanationError("All next_steps must be strings")
+                    
+            # If we get here, validation passes
+            explanation = Explanation(
+                summary=model_data['summary'],
+                cited_lines=cited_lines,
+                confidence=confidence,
+                next_steps=next_steps
             )
             
+            # Final validation using validate function from validate module (passing dict not Explanation object)
+            from validate import validate_explanation as validate_func
+            if not validate_func(model_data, evidence_line_ids):
+                raise ExplanationError("Model response failed validation")
+                
+            return explanation
+                
+        except urllib.error.HTTPError as e:
+            # Handle HTTP errors (404, etc)
+            raise ExplanationError(f"HTTP error from Ollama: {e.code} - {e.reason}")
+        except urllib.error.URLError as e:
+            # Handle network/connection errors (this comes after HTTPError since HTTPError inherits from URLError)
+            raise ExplanationError(f"Network error connecting to Ollama: {str(e)}")
+        except TimeoutError:
+            # Handle timeout errors specifically
+            raise ExplanationError("Timeout connecting to Ollama")
         except Exception as e:
-            # In practice, we might want more specific error handling
-            raise Exception(f"Failed to generate explanation: {str(e)}")
+            # Handle other exceptions
+            raise ExplanationError(f"Error contacting Ollama: {str(e)}")
 
 
 def validate_explanation(explanation: Explanation, evidence_line_ids: List[int]) -> bool:
@@ -142,7 +244,7 @@ def validate_explanation(explanation: Explanation, evidence_line_ids: List[int])
     if evidence_line_ids and not explanation.cited_lines:
         return False
         
-    # All cited lines should be from the evidence
+    # All cited lines should be from the evidence 
     if explanation.cited_lines and not all(line_id in evidence_line_ids for line_id in explanation.cited_lines):
         return False
         
