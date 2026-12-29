@@ -3,6 +3,8 @@
 Dashboard for NGO Shield AI
 """
 
+import os
+
 import streamlit as st
 from llm import OllamaProvider
 from parser import parse_log_line
@@ -80,7 +82,7 @@ def main():
                                     break
                         
                         # Call the OllamaProvider (NOT FakeLLMProvider)
-                        provider = OllamaProvider()
+                        provider = OllamaProvider(base_url=os.environ.get("OLLAMA_URL", "http://localhost:11434"))
                         try:
                             explanation = provider.generate_explanation(alert, redacted_evidence)
                             
