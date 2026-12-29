@@ -9,6 +9,26 @@ from datetime import datetime
 from typing import Dict, Optional, Tuple
 
 
+# "Jan 15 10:30:15" (classic syslog) or "2026-12-29T10:00:00.000000+01:00" (ISO)
+TIMESTAMP = (r"\w{3}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}"
+             r"|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?")
+
+# timestamp host program[pid]: message   ([pid] is optional: sudo leaves it out)
+LINE_PATTERN = re.compile(
+    rf"^({TIMESTAMP})\s+(\S+)\s+([^\s\[:]+)(?:\[(\d+)\])?:\s+(.+)$")
+
+
+def parse_timestamp(text: str) -> Optional[datetime]:
+    """Return the time written on a log line, or None if it is not a real time."""
+    try:
+        if text[0].isdigit():
+            return datetime.fromisoformat(text)
+        # Classic syslog has no year. 2000 is a leap year, so Feb 29 works.
+        return datetime.strptime(f"2000 {text}", "%Y %b %d %H:%M:%S")
+    except ValueError:
+        return None
+
+
 def parse_log_line(line: str, line_id: int) -> Optional[Dict]:
     """
     Parse a single log line into a structured record.
@@ -20,59 +40,28 @@ def parse_log_line(line: str, line_id: int) -> Optional[Dict]:
     Returns:
         Dictionary with parsed log data or None if malformed
     """
-    # Common log format pattern: timestamp host program[pid]: message
-    # For auth.log, we might have various patterns
-    patterns = [
-        # Standard auth.log pattern
-        r'^(\w{3}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2})\s+(\S+)\s+(\S+)\[(\d+)\]:\s+(.+)$',
-        # Alternative pattern for syslog
-        r'^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[\+\-]\d{4})\s+(\S+)\s+(\S+)\[(\d+)\]:\s+(.+)$'
-    ]
-    
-    for pattern in patterns:
-        match = re.match(pattern, line.strip())
-        if match:
-            timestamp_str, host, program, pid, message = match.groups()
-            
-            # Try to parse timestamp
-            try:
-                # Try common timestamp formats
-                timestamp_formats = [
-                    '%b %d %H:%M:%S',
-                    '%Y-%m-%dT%H:%M:%S%z'
-                ]
-                timestamp = None
-                for fmt in timestamp_formats:
-                    try:
-                        timestamp = datetime.strptime(timestamp_str, fmt)
-                        break
-                    except ValueError:
-                        continue
-                
-                # If we couldn't parse, just keep as string
-                if timestamp is None:
-                    timestamp = timestamp_str
-                    
-            except Exception:
-                timestamp = timestamp_str
-            
-            # Extract event type and user from message if possible
-            event_type, user, source_ip = extract_event_details(message)
-            
-            return {
-                'line_id': line_id,
-                'timestamp': timestamp,
-                'host': host,
-                'program': program,
-                'pid': pid,
-                'event_type': event_type,
-                'user': user,
-                'source_ip': source_ip,
-                'raw_text': line.strip()
-            }
-    
-    # If no pattern matched, return None for malformed line
-    return None
+    match = LINE_PATTERN.match(line.strip())
+    if not match:
+        return None
+
+    timestamp_str, host, program, pid, message = match.groups()
+    timestamp = parse_timestamp(timestamp_str)
+    if timestamp is None:  # for example "Jan 99": malformed, so skip it
+        return None
+
+    event_type, user, source_ip = extract_event_details(message)
+
+    return {
+        'line_id': line_id,
+        'timestamp': timestamp,
+        'host': host,
+        'program': program,
+        'pid': pid,  # None when the line has no [number]
+        'event_type': event_type,
+        'user': user,
+        'source_ip': source_ip,
+        'raw_text': line.strip()
+    }
 
 
 def extract_event_details(message: str) -> Tuple[str, str, str]:
@@ -99,15 +88,14 @@ def extract_event_details(message: str) -> Tuple[str, str, str]:
 
     match = (re.match(r"^new user: name=([^,]+)", message)
              or re.match(r"^user (\S+) created$", message)
-             or re.match(r"^add '(.+)' to group 'sudo'", message))
+             or re.match(r"^add '(.+)' to group 'sudo'$", message)
+             or re.match(r"^user (\S+) added (?:by \S+ )?to group sudo$", message))
     if match:
         return "account_change", match.group(1), ""
 
     event_type = "unknown"
     if message.startswith("Disconnected"):
         event_type = "disconnected"
-    elif "User added" in message or "added to group" in message:
-        event_type = "account_change"
     elif "sudo" in message.lower() and "root" in message.lower():
         event_type = "sudo_access"
 

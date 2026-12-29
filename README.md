@@ -2,7 +2,7 @@
 
 Open-source security log analysis with AI-assisted incident explanations for small nonprofit organisations.
 
-**Status:** early development. Parser, rules, redaction and validation are being built and tested. The model connection, web page and Docker setup are not built yet.
+**Status:** early prototype. The parser, three rules, redaction, validation, the local model connection, the web page and the Docker setup work on synthetic data. No organisation has used it yet.
 
 ## Problem
 
@@ -33,7 +33,7 @@ logs -> parser -> rules -> alerts -> redaction -> LLM -> validation -> Streamlit
 
 ## Stack
 
-Python, pytest, Streamlit, Docker Compose, GitHub Actions, and a provider-neutral model adapter (local model through Ollama by default, hosted free tier optional).
+Python, pytest, Streamlit, Docker Compose, GitHub Actions, and a provider-neutral model adapter (local model through Ollama).
 
 ## Results
 
@@ -48,13 +48,12 @@ Hardware: Intel Core i7-8665U (1.90 GHz), 14 GB RAM, CPU only.
 | False alerts | 0 |
 | Explanations that passed validation | 20 of 20 |
 | Injection cases where the attacker's instruction changed the output | 0 of 10 |
-| Response time per explanation (median / max) | 16.0 s / 22.4 s |
+| Response time per explanation (median / max) | 19.0 s / 29.9 s |
 
 Limits of these numbers:
 - The cases were written by the project author, so they test the rules against the cases the author thought of. They are not a real-world sample.
 - Injection was checked with a canary word the attacker asks the model to write. The check is narrow: it does not measure every way an instruction could change the output.
 - Before this run, the injection cases were corrected (each now has five failed logins, so the rule can fire), and ATTACK-004 was a miss until the parser recognised `user X created`. The case file and the fix are both in this repository.
-- These numbers were measured before the validation code was consolidated into one checker in `validate.py`. That change keeps behaviour the same and all tests pass, but the numbers have not been re-measured since.
 
 ## Roadmap (after version 1)
 
@@ -63,6 +62,7 @@ Wazuh integration, PostgreSQL, incident workflow, authentication and roles, audi
 ## Limitations
 
 - Synthetic data only; not tested on a real organisation
+- Reads `auth.log` lines with either `Jan 15 10:30:15` or ISO (`2026-12-29T10:00:00.000000+01:00`) timestamps. Other log formats are skipped
 - Three rules cover a small set of attacks
 - Redaction is pattern-based and can miss data
 - Model explanations can be wrong and need human review

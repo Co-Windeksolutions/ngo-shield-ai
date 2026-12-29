@@ -81,7 +81,7 @@ def main():
                                     redacted_evidence.append(redacted)
                                     break
                         
-                        # Call the OllamaProvider (NOT FakeLLMProvider)
+                        # Ask the local model; OLLAMA_URL is set by Docker Compose
                         provider = OllamaProvider(base_url=os.environ.get("OLLAMA_URL", "http://localhost:11434"))
                         try:
                             explanation = provider.generate_explanation(alert, redacted_evidence)

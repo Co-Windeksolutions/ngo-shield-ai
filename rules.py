@@ -8,7 +8,7 @@ description is included in the model prompt.
 """
 
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List
 
 DEFAULT_CONFIG = {
@@ -22,6 +22,8 @@ DEFAULT_CONFIG = {
 def _event_time(record: Dict) -> datetime:
     value = record['timestamp']
     if isinstance(value, datetime):
+        if value.tzinfo:  # compare all zoned times in UTC
+            return value.astimezone(timezone.utc).replace(tzinfo=None)
         return value
     return datetime.strptime(f"2000 {value}", "%Y %b %d %H:%M:%S")
 
