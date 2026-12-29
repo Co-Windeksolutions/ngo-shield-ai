@@ -8,7 +8,8 @@ import time
 import urllib.request
 from abc import ABC, abstractmethod
 from typing import Dict, List, Any, Optional
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from validate import find_problem
 
 
 @dataclass
@@ -156,60 +157,17 @@ class OllamaProvider(LLMProvider):
             except json.JSONDecodeError:
                 raise ExplanationError("Model's response is not valid JSON")
                 
-            # Validate the structure of model data
-            if not isinstance(model_data, dict):
-                raise ExplanationError("Model response is not a JSON object")
-                
-            # Check required fields  
-            required_fields = ['summary', 'cited_lines', 'confidence', 'next_steps']
-            for field in required_fields:
-                if field not in model_data:
-                    raise ExplanationError(f"Model response missing required field: {field}")
-                    
-            # Validate cited_lines field
-            cited_lines = model_data['cited_lines']
-            if not isinstance(cited_lines, list):
-                raise ExplanationError("cited_lines must be a list")
-                
-            # Validate that all cited lines are in evidence
             evidence_line_ids = [record['line_id'] for record in evidence]
-            for line_id in cited_lines:
-                if line_id not in evidence_line_ids:
-                    raise ExplanationError(f"Cited line {line_id} not in evidence")
-                    
-            # Validate confidence
-            confidence = model_data['confidence']
-            if confidence not in ["high", "low", "insufficient"]:
-                raise ExplanationError(f"Invalid confidence level: {confidence}")
-                
-            # Validate summary is not empty
-            if not model_data['summary'].strip():
-                raise ExplanationError("Summary cannot be empty")
-                
-            # Validate next_steps field
-            next_steps = model_data['next_steps'] 
-            if not isinstance(next_steps, list):
-                raise ExplanationError("next_steps must be a list")
-                
-            # Validate each next_step is a string
-            for step in next_steps:
-                if not isinstance(step, str):
-                    raise ExplanationError("All next_steps must be strings")
-                    
-            # If we get here, validation passes
-            explanation = Explanation(
+            problem = find_problem(model_data, evidence_line_ids)
+            if problem:
+                raise ExplanationError(f"Model response failed validation: {problem}")
+
+            return Explanation(
                 summary=model_data['summary'],
-                cited_lines=cited_lines,
-                confidence=confidence,
-                next_steps=next_steps
+                cited_lines=model_data['cited_lines'],
+                confidence=model_data['confidence'],
+                next_steps=model_data['next_steps'],
             )
-            
-            # Final validation using validate function from validate module (passing dict not Explanation object)
-            from validate import validate_explanation as validate_func
-            if not validate_func(model_data, evidence_line_ids):
-                raise ExplanationError("Model response failed validation")
-                
-            return explanation
                 
         except urllib.error.HTTPError as e:
             # Handle HTTP errors (404, etc)
@@ -226,29 +184,7 @@ class OllamaProvider(LLMProvider):
 
 
 def validate_explanation(explanation: Explanation, evidence_line_ids: List[int]) -> bool:
-    """
-    Validate that an explanation meets the requirements.
-    
-    Args:
-        explanation: The explanation to validate
-        evidence_line_ids: List of evidence line IDs that were provided
-        
-    Returns:
-        True if valid, False otherwise
-    """
-    # Must have a valid confidence level
-    if explanation.confidence not in ["high", "low", "insufficient"]:
-        return False
-        
-    # Must cite at least one line if we provided any evidence
-    if evidence_line_ids and not explanation.cited_lines:
-        return False
-        
-    # All cited lines should be from the evidence 
-    if explanation.cited_lines and not all(line_id in evidence_line_ids for line_id in explanation.cited_lines):
-        return False
-        
-    return True
+    return find_problem(asdict(explanation), evidence_line_ids) is None
 
 
 def create_model_prompt(alert: Dict, evidence_records: List[Dict]) -> str:

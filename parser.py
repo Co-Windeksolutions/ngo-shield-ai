@@ -98,6 +98,7 @@ def extract_event_details(message: str) -> Tuple[str, str, str]:
         return "authentication_failed", match.group(1), match.group(2)
 
     match = (re.match(r"^new user: name=([^,]+)", message)
+             or re.match(r"^user (\S+) created$", message)
              or re.match(r"^add '(.+)' to group 'sudo'", message))
     if match:
         return "account_change", match.group(1), ""
