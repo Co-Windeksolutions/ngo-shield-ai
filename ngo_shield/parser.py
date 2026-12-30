@@ -4,6 +4,7 @@ Parser for system log entries.
 Each line becomes a record with line ID, timestamp, host, event type, user, source IP and raw text.
 """
 
+import hashlib
 import re
 from datetime import datetime
 from typing import Dict, Optional, Tuple
@@ -16,6 +17,11 @@ TIMESTAMP = (r"\w{3}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}"
 # timestamp host program[pid]: message   ([pid] is optional: sudo leaves it out)
 LINE_PATTERN = re.compile(
     rf"^({TIMESTAMP})\s+(\S+)\s+([^\s\[:]+)(?:\[(\d+)\])?:\s+(.+)$")
+
+
+def line_hash(raw_text: str) -> str:
+    """A stable identity for one log line, the same after any restart."""
+    return hashlib.sha256(raw_text.encode("utf-8")).hexdigest()
 
 
 def parse_timestamp(text: str) -> Optional[datetime]:

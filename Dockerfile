@@ -15,6 +15,7 @@ WORKDIR /app
 COPY --chown=shield:shield app.py dashboard.py generate_logs.py ./
 COPY --chown=shield:shield ngo_shield ./ngo_shield
 COPY --chown=shield:shield data ./data
+COPY --chown=shield:shield migrations ./migrations
 USER shield
 EXPOSE 8501
 CMD ["streamlit", "run", "dashboard.py", "--server.address=0.0.0.0", "--server.port=8501"]

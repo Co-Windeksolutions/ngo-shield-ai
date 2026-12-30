@@ -19,15 +19,39 @@ services:
       - ollama
     environment:
       OLLAMA_URL: http://ollama:11434
+      DATABASE_URL: ${POSTGRES_PASSWORD:+postgresql://ngo_shield:${POSTGRES_PASSWORD}@postgres:5432/ngo_shield}
     ports:
       - "127.0.0.1:8501:8501"
+
+  postgres:
+    profiles: [collector]
+    image: postgres:16-alpine
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      POSTGRES_DB: ngo_shield
+      POSTGRES_USER: ngo_shield
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   collector:
     profiles:
       - collector
     build: .
-    command: python -m ngo_shield.collector --log /var/log/auth.log --state /app/state/collector.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["python", "-m", "ngo_shield.collector", "--log", "${COLLECTOR_LOG_PATH:-/var/log/auth.log}", "--state", "/app/state/collector.json"]
     user: "10001:4"  # shield user, adm group (4)
+    environment:
+      DATABASE_URL: ${POSTGRES_PASSWORD:+postgresql://ngo_shield:${POSTGRES_PASSWORD}@postgres:5432/ngo_shield}
+    restart: unless-stopped
     volumes:
       - collector-state:/app/state
       - /var/log:/var/log:ro
@@ -35,3 +59,4 @@ services:
 volumes:
   ollama-models:
   collector-state:
+  postgres-data:

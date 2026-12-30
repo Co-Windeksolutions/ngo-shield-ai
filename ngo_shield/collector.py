@@ -22,7 +22,7 @@ import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .parser import parse_log_line
+from .parser import line_hash, parse_log_line
 from .rules import RuleEngine
 
 POLL_SECONDS = 2.0
@@ -40,8 +40,14 @@ class Collector:
         self.inode = None
         self.offset = 0
         self.next_line_id = 1
-        self.recent = []  # logins only: line ID, time, event type, IP
+        self.recent = []  # logins only: line ID, time, event type, IP and hash
         self.engine = RuleEngine()
+        self.database = None
+        database_url = os.environ.get("DATABASE_URL")
+        if database_url:
+            from .storage import Storage
+            self.database = Storage(database_url)
+            self.database.apply_migrations()
         self._load()
 
     # --- state ---
@@ -60,6 +66,10 @@ class Collector:
             return
         # Rebuild the rule windows. These alerts were already printed.
         self.engine.detect_events(self.recent)
+        # A rebuilt burst may start at a later line, so give it its saved identity
+        for ip, key in state.get("burst_keys", {}).items():
+            if ip in self.engine.open_bursts:
+                self.engine.open_bursts[ip]["key"] = key
 
     def _save(self):
         state = {
@@ -68,6 +78,8 @@ class Collector:
             "next_line_id": self.next_line_id,
             "recent_records": [{**r, "timestamp": r["timestamp"].isoformat()} for r in self.recent],
         }
+        state["burst_keys"] = {ip: alert["key"]
+                               for ip, alert in self.engine.open_bursts.items() if "key" in alert}
         temporary = self.state_path.with_name(self.state_path.name + ".tmp")
         temporary.write_text(json.dumps(state))
         os.replace(temporary, self.state_path)  # never leaves a half-written file
@@ -123,14 +135,30 @@ class Collector:
             record = parse_log_line(line, self.next_line_id)
             self.next_line_id += 1
             if record:
+                record["line_hash"] = line_hash(record["raw_text"])
                 records.append(record)
 
-        for alert in self.engine.detect_events(records):
+        # A burst open before this batch can grow and then close inside it
+        already_open = list(self.engine.open_bursts.values())
+        alerts = self.engine.detect_events(records)
+
+        if self.database:
+            touched = {id(a): a for a in
+                       already_open + alerts + list(self.engine.open_bursts.values())}
+            hashes = {r["line_id"]: r["line_hash"] for r in self.recent + records
+                      if "line_hash" in r}
+            # Commits before _drain saves progress, so a failure means reading again
+            self.database.save_batch(records, list(touched.values()), hashes)
+
+        for alert in alerts:
             print(f"{alert['rule_id']} {alert['severity']} {alert['description']} "
                   f"evidence:{alert['evidence']}", flush=True)
 
-        self.recent += [{key: r[key] for key in ("line_id", "timestamp", "event_type", "source_ip")}
-                        for r in records if r["event_type"] in AUTH_EVENTS]
+        self.recent += [
+            {key: r[key] for key in
+             ("line_id", "timestamp", "event_type", "source_ip", "line_hash")}
+            for r in records if r["event_type"] in AUTH_EVENTS
+        ]
         self._trim()
 
     def _trim(self):
