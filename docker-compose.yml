@@ -22,5 +22,16 @@ services:
     ports:
       - "127.0.0.1:8501:8501"
 
+  collector:
+    profiles:
+      - collector
+    build: .
+    command: python -m ngo_shield.collector --log /var/log/auth.log --state /app/state/collector.json
+    user: "10001:4"  # shield user, adm group (4)
+    volumes:
+      - collector-state:/app/state
+      - /var/log:/var/log:ro
+
 volumes:
   ollama-models:
+  collector-state:

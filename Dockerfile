@@ -9,6 +9,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 RUN useradd --create-home --uid 10001 shield
+RUN mkdir -p /app/state && chown shield:shield /app/state
 COPY --from=build /opt/venv /opt/venv
 WORKDIR /app
 COPY --chown=shield:shield app.py dashboard.py generate_logs.py ./
