@@ -13,9 +13,9 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from streamlit.testing.v1 import AppTest
-from llm import OllamaProvider, ExplanationError, Explanation
-from redact import get_redactor
-from parser import parse_log_line
+from ngo_shield.llm import OllamaProvider, ExplanationError, Explanation
+from ngo_shield.redact import get_redactor
+from ngo_shield.parser import parse_log_line
 
 DASHBOARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dashboard.py")
 

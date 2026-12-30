@@ -11,7 +11,8 @@ ENV PATH=/opt/venv/bin:$PATH \
 RUN useradd --create-home --uid 10001 shield
 COPY --from=build /opt/venv /opt/venv
 WORKDIR /app
-COPY --chown=shield:shield *.py ./
+COPY --chown=shield:shield app.py dashboard.py generate_logs.py ./
+COPY --chown=shield:shield ngo_shield ./ngo_shield
 COPY --chown=shield:shield data ./data
 USER shield
 EXPOSE 8501

@@ -5,10 +5,10 @@ Main application file for the NGO Shield AI.
 
 import os
 from typing import List, Dict, Any
-from parser import parse_log_line
-from rules import get_rule_engine
-from redact import get_redactor
-from llm import OllamaProvider, LLMProvider, ExplanationError
+from ngo_shield.parser import parse_log_line
+from ngo_shield.rules import get_rule_engine
+from ngo_shield.redact import get_redactor
+from ngo_shield.llm import OllamaProvider, LLMProvider, ExplanationError
 
 
 def load_sample_logs() -> List[str]:

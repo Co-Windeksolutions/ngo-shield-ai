@@ -15,10 +15,10 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "evals"))
 
-from llm import Explanation, OllamaProvider
-from parser import parse_log_line
-from redact import get_redactor
-from rules import get_rule_engine
+from ngo_shield.llm import Explanation, OllamaProvider
+from ngo_shield.parser import parse_log_line
+from ngo_shield.redact import get_redactor
+from ngo_shield.rules import get_rule_engine
 import run_evals
 
 CASES = os.path.join(ROOT, "evals", "cases.json")

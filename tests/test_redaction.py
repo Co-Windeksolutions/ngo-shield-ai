@@ -10,9 +10,9 @@ import os
 # Add the project root to Python path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from parser import parse_log_line
-from redact import get_redactor
-from llm import create_model_prompt
+from ngo_shield.parser import parse_log_line
+from ngo_shield.redact import get_redactor
+from ngo_shield.llm import create_model_prompt
 
 
 class TestRedactionFix(unittest.TestCase):

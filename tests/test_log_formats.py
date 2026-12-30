@@ -7,9 +7,9 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from parser import parse_log_line
-from redact import Redactor
-from rules import get_rule_engine
+from ngo_shield.parser import parse_log_line
+from ngo_shield.redact import Redactor
+from ngo_shield.rules import get_rule_engine
 
 FAILED = "host sshd[1]: Failed password for john from 192.0.2.10 port 5000 ssh2"
 ACCEPTED = "host sshd[1]: Accepted password for john from 192.0.2.10 port 5000 ssh2"

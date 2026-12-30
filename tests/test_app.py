@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from app import load_sample_logs, process_logs
-from llm import ExplanationError, OllamaProvider
+from ngo_shield.llm import ExplanationError, OllamaProvider
 
 
 class TestApp(unittest.TestCase):

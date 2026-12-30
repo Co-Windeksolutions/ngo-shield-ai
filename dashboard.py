@@ -6,10 +6,10 @@ Dashboard for NGO Shield AI
 import os
 
 import streamlit as st
-from llm import OllamaProvider
-from parser import parse_log_line
-from redact import get_redactor
-from rules import get_rule_engine
+from ngo_shield.llm import OllamaProvider
+from ngo_shield.parser import parse_log_line
+from ngo_shield.redact import get_redactor
+from ngo_shield.rules import get_rule_engine
 
 # Explanations are kept per session so they survive Streamlit reruns
 if 'explanations' not in st.session_state:

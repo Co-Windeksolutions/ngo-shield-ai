@@ -9,8 +9,8 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from generate_logs import generate
-from parser import parse_log_line
-from rules import get_rule_engine
+from ngo_shield.parser import parse_log_line
+from ngo_shield.rules import get_rule_engine
 
 DOC_NETWORKS = [ipaddress.ip_network(n) for n in
                 ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")]

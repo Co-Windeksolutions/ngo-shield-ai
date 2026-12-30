@@ -14,10 +14,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from parser import parse_log_line
-from rules import get_rule_engine
-from redact import get_redactor
-from llm import OllamaProvider, ExplanationError
+from ngo_shield.parser import parse_log_line
+from ngo_shield.rules import get_rule_engine
+from ngo_shield.redact import get_redactor
+from ngo_shield.llm import OllamaProvider, ExplanationError
 
 MODEL = "llama3.2:3b"
 CASES = ROOT / "evals" / "cases.json"

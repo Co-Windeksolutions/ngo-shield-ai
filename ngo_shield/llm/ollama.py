@@ -1,88 +1,15 @@
 #!/usr/bin/env python3
 """
-LLM interface for generating explanations of security alerts.
+Ollama LLM provider implementation.
 """
 
 import json
 import time
 import urllib.request
-from abc import ABC, abstractmethod
-from typing import Dict, List, Any, Optional
-from dataclasses import asdict, dataclass
-from validate import find_problem
+from typing import Dict, List
 
-
-@dataclass
-class Explanation:
-    """Data class for LLM explanations."""
-    summary: str
-    cited_lines: List[int]
-    confidence: str  # high, low, insufficient
-    next_steps: List[str]
-
-
-class ExplanationError(Exception):
-    """Custom exception for LLM explanation errors"""
-    pass
-
-
-class LLMProvider(ABC):
-    """Abstract base class for LLM providers."""
-    
-    @abstractmethod
-    def generate_explanation(self, alert: Dict, evidence: List[Dict]) -> Explanation:
-        """
-        Generate an explanation for an alert.
-        
-        Args:
-            alert: The security alert
-            evidence: Evidence records to include in explanation
-            
-        Returns:
-            Explanation object
-        """
-        pass
-
-
-class FakeLLMProvider(LLMProvider):
-    """Fake LLM provider for testing purposes."""
-    
-    def __init__(self):
-        self.call_count = 0
-        
-    def generate_explanation(self, alert: Dict, evidence: List[Dict]) -> Explanation:
-        """
-        Generate a fake explanation for testing.
-        
-        Args:
-            alert: The security alert
-            evidence: Evidence records to include in explanation
-            
-        Returns:
-            Explanation object
-        """
-        self.call_count += 1
-        
-        # Create a mock explanation
-        summary = f"Generated explanation for rule {alert['rule_id']}: {alert['description']}"
-        
-        # Confidence depends on evidence
-        confidence = "high" if len(evidence) > 0 else "insufficient"
-        
-        # Next steps based on rule type
-        if alert['rule_id'] == 'AUTH-001':
-            next_steps = ["Review failed login attempts", "Check if IP is from known malicious sources"]
-        elif alert['rule_id'] == 'AUTH-002':
-            next_steps = ["Investigate brute force attack", "Consider account lockdown", "Verify user identity"]
-        else:
-            next_steps = ["Review account changes", "Verify legitimacy of modifications"]
-            
-        return Explanation(
-            summary=summary,
-            cited_lines=[e['line_id'] if isinstance(e, dict) else e for e in evidence],
-            confidence=confidence,
-            next_steps=next_steps
-        )
+from .base import LLMProvider, Explanation, ExplanationError, create_model_prompt
+from ..validate import find_problem
 
 
 class OllamaProvider(LLMProvider):
@@ -181,48 +108,3 @@ class OllamaProvider(LLMProvider):
         except Exception as e:
             # Handle other exceptions
             raise ExplanationError(f"Error contacting Ollama: {str(e)}")
-
-
-def validate_explanation(explanation: Explanation, evidence_line_ids: List[int]) -> bool:
-    return find_problem(asdict(explanation), evidence_line_ids) is None
-
-
-def create_model_prompt(alert: Dict, evidence_records: List[Dict]) -> str:
-    """
-    Create a prompt for the LLM to explain the alert.
-    Uses only safe information: no raw text to prevent prompt injection.
-    
-    Args:
-        alert: The security alert
-        evidence_records: The records of evidence (safe information only)
-        
-    Returns:
-        Formatted prompt string
-    """
-    prompt = f"""You are analyzing a security alert.
-Rule ID: {alert['rule_id']}
-Severity: {alert['severity']}
-Description: {alert['description']}
-
-Evidence records (no raw text to prevent prompt injection):
-"""
-    
-    for i, record in enumerate(evidence_records, 1):
-        prompt += f"{i}. Line {record['line_id']} - "
-        prompt += f"[{record['timestamp']}] "
-        prompt += f"{record['event_type']} - "
-        prompt += f"User: {record['user']} - "
-        prompt += f"IP: {record['source_ip']}\n"
-    
-    prompt += """
-
-Please provide an explanation following this JSON format:
-{
-  "summary": "Brief explanation of the situation",
-  "cited_lines": [line_numbers_cited_in_summary],
-  "confidence": "high|low|insufficient",
-  "next_steps": ["step1", "step2", "..."]
-}
-"""
-    
-    return prompt

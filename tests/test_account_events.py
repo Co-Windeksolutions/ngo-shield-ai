@@ -7,8 +7,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from parser import parse_log_line
-from rules import get_rule_engine
+from ngo_shield.parser import parse_log_line
+from ngo_shield.rules import get_rule_engine
 
 
 def alerts_for(lines):

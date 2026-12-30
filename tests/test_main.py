@@ -11,10 +11,10 @@ import os
 # Add the project root to Python path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from parser import parse_log_line, parse_log_file
-from rules import RuleEngine
-from redact import Redactor
-from llm import FakeLLMProvider, validate_explanation
+from ngo_shield.parser import parse_log_line, parse_log_file
+from ngo_shield.rules import RuleEngine
+from ngo_shield.redact import Redactor
+from ngo_shield.llm import FakeLLMProvider, validate_explanation
 
 
 class TestParser(unittest.TestCase):

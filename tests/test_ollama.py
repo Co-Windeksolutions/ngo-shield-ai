@@ -14,9 +14,9 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from llm import OllamaProvider, ExplanationError, Explanation
-from parser import parse_log_line
-from redact import get_redactor
+from ngo_shield.llm import OllamaProvider, ExplanationError, Explanation
+from ngo_shield.parser import parse_log_line
+from ngo_shield.redact import get_redactor
 
 
 class TestOllamaProvider(unittest.TestCase):

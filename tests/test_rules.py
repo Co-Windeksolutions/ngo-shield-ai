@@ -1,7 +1,7 @@
 import unittest
 
-from parser import parse_log_line
-from rules import RuleEngine
+from ngo_shield.parser import parse_log_line
+from ngo_shield.rules import RuleEngine
 
 
 def records(events):
