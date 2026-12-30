@@ -27,12 +27,31 @@ def model_evidence_for_alert(alert):
     return [redactor.redact_log_data_for_model(record) for record in alert["evidence"]]
 
 
+def _save_status(database_url, alert_key, shown_status, select_key):
+    """Runs on click. shown_status is what the page displayed, not a fresh read."""
+    from ngo_shield.incidents import change_status
+
+    chosen = st.session_state[select_key]
+    if chosen == shown_status:
+        return
+    try:
+        if not change_status(database_url, alert_key, shown_status, chosen):
+            st.session_state.status_notice = (
+                "Not saved: this alert changed while you were looking at it.")
+    except Exception:
+        st.session_state.status_notice = "Not saved: the database is unavailable."
+
+
 def _show_saved_alerts():
     database_url = os.environ.get("DATABASE_URL")
     if not database_url:
         return
 
     from ngo_shield.storage import Storage
+
+    notice = st.session_state.pop("status_notice", None)
+    if notice:
+        st.warning(notice)
 
     storage = Storage(database_url)
     try:
@@ -45,10 +64,39 @@ def _show_saved_alerts():
     if not alerts:
         return
 
+    visible_statuses = st.multiselect(
+        "Filter saved alerts by status",
+        options=("new", "investigating", "resolved"),
+        default=("new", "investigating"),
+        key="saved_alert_status_filter",
+    )
+    alerts = [alert for alert in alerts if alert["status"] in visible_statuses]
+    if not alerts:
+        st.info("No saved alerts match the selected statuses.")
+        return
+
     st.subheader("Saved Security Alerts")
     for alert in alerts:
         st.markdown(f"### {alert['rule_id']} - {alert['severity']}")
         st.write(f"**Description:** {alert['description']}")
+        st.write(f"**Status:** {alert['status']}")
+        st.write("**Status history**")
+        if alert["history"]:
+            for transition in alert["history"]:
+                st.caption(
+                    f"{transition['old_status']} → {transition['new_status']} "
+                    f"at {transition['changed_at'].isoformat()}"
+                )
+        else:
+            st.caption("No status changes yet.")
+        # The status is part of the key, so a change made elsewhere resets the box
+        select_key = f"incident_status_{alert['alert_key']}_{alert['status']}"
+        st.selectbox(
+            "Status",
+            options=("new", "investigating", "resolved"),
+            index=("new", "investigating", "resolved").index(alert["status"]),
+            key=select_key,
+        )
         for record in alert["evidence"]:
             st.text(f"Line {record['line_id']}: {record['raw_text']}")
         key = f"saved_{alert['alert_key']}"
@@ -70,6 +118,12 @@ def _show_saved_alerts():
             st.write("**Next Steps:**")
             for step in explanation.next_steps:
                 st.text(f"- {step}")
+        st.button(
+            "Save status",
+            key=f"save_status_{alert['alert_key']}",
+            on_click=_save_status,
+            args=(database_url, alert["alert_key"], alert["status"], select_key),
+        )
 
 
 # Main dashboard logic

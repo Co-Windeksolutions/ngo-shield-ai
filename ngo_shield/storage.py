@@ -85,53 +85,83 @@ class Storage:
                 )
                 for line_id in alert["evidence"]:
                     if line_id in hashes:  # older lines were linked in earlier batches
-                        connection.execute(
+                        inserted = connection.execute(
                             """INSERT INTO alert_evidence (alert_key, line_hash)
                                VALUES (%s, %s)
-                               ON CONFLICT (alert_key, line_hash) DO NOTHING""",
+                               ON CONFLICT (alert_key, line_hash) DO NOTHING
+                               RETURNING line_hash""",
                             (key, hashes[line_id]),
-                        )
+                        ).fetchone()
+                        if inserted:
+                            reopened = connection.execute(
+                                """UPDATE alerts SET status = 'new'
+                                   WHERE alert_key = %s AND status = 'resolved'
+                                   RETURNING alert_key""",
+                                (key,),
+                            ).fetchone()
+                            if reopened:
+                                connection.execute(
+                                    """INSERT INTO alert_status_history
+                                           (alert_key, old_status, new_status)
+                                       VALUES (%s, 'resolved', 'new')""",
+                                    (key,),
+                                )
 
     def list_alerts(self) -> List[Dict]:
         """Return saved alerts with complete event records for their evidence."""
         with psycopg.connect(self.database_url) as connection:
             rows = connection.execute(
-                """SELECT a.alert_key, a.rule_id, a.severity, a.description, a.created_at,
-                          e.line_id, e.time, e.host, e.program, e.pid, e.event_type,
-                          e.\"user\", e.source_ip, e.raw_text, ev.line_hash
+                """SELECT a.alert_key, a.rule_id, a.severity, a.description,
+                          a.status, a.created_at, e.line_id, e.time, e.host,
+                          e.program, e.pid, e.event_type, e.\"user\", e.source_ip,
+                          e.raw_text, ev.line_hash
                    FROM alerts a
                    LEFT JOIN alert_evidence ev ON ev.alert_key = a.alert_key
                    LEFT JOIN events e ON e.line_hash = ev.line_hash
                    ORDER BY a.created_at, a.alert_key, e.time, e.line_id"""
             ).fetchall()
+            history_rows = connection.execute(
+                """SELECT alert_key, old_status, new_status, changed_at
+                   FROM alert_status_history
+                   ORDER BY changed_at, alert_key"""
+            ).fetchall()
 
         result = []
         by_key = {}
         for row in rows:
-            key, rule_id, severity, description, created_at = row[:5]
+            key, rule_id, severity, description, status, created_at = row[:6]
             if key not in by_key:
                 alert = {
                     "alert_key": key.strip(),
                     "rule_id": rule_id,
                     "severity": severity,
                     "description": description,
+                    "status": status,
                     "created_at": created_at,
+                    "history": [],
                     "evidence": [],
                 }
                 by_key[key] = alert
                 result.append(alert)
-            if row[5] is not None:
+            if row[6] is not None:
                 by_key[key]["evidence"].append({
-                    "line_id": row[5],
-                    "timestamp": row[6],
-                    "host": row[7],
-                    "program": row[8],
-                    "pid": row[9],
-                    "event_type": row[10],
-                    "user": row[11],
-                    "source_ip": row[12],
-                    "raw_text": row[13],
-                    "line_hash": row[14].strip(),
+                    "line_id": row[6],
+                    "timestamp": row[7],
+                    "host": row[8],
+                    "program": row[9],
+                    "pid": row[10],
+                    "event_type": row[11],
+                    "user": row[12],
+                    "source_ip": row[13],
+                    "raw_text": row[14],
+                    "line_hash": row[15].strip(),
+                })
+        for key, old_status, new_status, changed_at in history_rows:
+            if key in by_key:
+                by_key[key]["history"].append({
+                    "old_status": old_status,
+                    "new_status": new_status,
+                    "changed_at": changed_at,
                 })
         return result
 
