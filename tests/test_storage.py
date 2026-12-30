@@ -217,7 +217,9 @@ class StoragePostgresTests(unittest.TestCase):
         answer = Explanation("Five failures", [1], "high", ["Check"])
         with patch.dict(os.environ, {"DATABASE_URL": TEST_DATABASE_URL}), \
                 patch.object(OllamaProvider, "generate_explanation", return_value=answer):
-            page = AppTest.from_file(str(ROOT / "dashboard.py")).run()
+            page = AppTest.from_file(str(ROOT / "dashboard.py"))
+            page.session_state["user"] = "storage-test"
+            page.run()
             page.button[0].click().run()
             page.run()
             self.assertIn("Summary: Five failures", [t.value for t in page.text])

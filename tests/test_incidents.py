@@ -179,7 +179,9 @@ class IncidentPostgresTests(unittest.TestCase):
         from streamlit.testing.v1 import AppTest
 
         with patch.dict(os.environ, {"DATABASE_URL": TEST_DATABASE_URL}):
-            page = AppTest.from_file(str(ROOT / "dashboard.py")).run()
+            page = AppTest.from_file(str(ROOT / "dashboard.py"))
+            page.session_state["user"] = "incident-test"
+            page.run()
             status_box = page.selectbox[0]
             status_box.select("investigating").run()
             save_button = next(button for button in page.button
@@ -197,7 +199,9 @@ class IncidentPostgresTests(unittest.TestCase):
         from streamlit.testing.v1 import AppTest
 
         with patch.dict(os.environ, {"DATABASE_URL": TEST_DATABASE_URL}):
-            page = AppTest.from_file(str(ROOT / "dashboard.py")).run()
+            page = AppTest.from_file(str(ROOT / "dashboard.py"))
+            page.session_state["user"] = "incident-test"
+            page.run()
         text = " ".join(element.value for element in page.text)
         self.assertIn("visible-new", text)
         self.assertNotIn("hidden-resolved", text)
@@ -215,7 +219,9 @@ class IncidentPostgresTests(unittest.TestCase):
 
     def _page_with_resolved_selected(self):
         from streamlit.testing.v1 import AppTest
-        page = AppTest.from_file(str(ROOT / "dashboard.py"), default_timeout=30).run()
+        page = AppTest.from_file(str(ROOT / "dashboard.py"), default_timeout=30)
+        page.session_state["user"] = "incident-test"
+        page.run()
         page.selectbox[0].select("resolved").run()
         return page
 

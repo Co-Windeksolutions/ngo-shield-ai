@@ -42,27 +42,42 @@ def _save_status(database_url, alert_key, shown_status, select_key):
         st.session_state.status_notice = "Not saved: the database is unavailable."
 
 
-def _show_saved_alerts():
-    database_url = os.environ.get("DATABASE_URL")
-    if not database_url:
+def _attempt_login(database_url):
+    from ngo_shield.auth import verify_login
+
+    username = st.session_state.get("login_username", "")
+    password = st.session_state.get("login_password", "")
+    try:
+        if verify_login(database_url, username, password):
+            st.session_state["user"] = username
+            st.session_state.pop("login_error", None)
+        else:
+            st.session_state["login_error"] = True
+    except Exception:
+        st.session_state["login_database_error"] = True
+    finally:
+        st.session_state.pop("login_password", None)
+
+
+def _show_login_form(database_url):
+    if st.session_state.pop("login_database_error", False):
+        st.error("Database unavailable. Please try again later.")
         return
+    if st.session_state.pop("login_error", False):
+        st.error("Invalid username or password.")
+    with st.form("login_form"):
+        st.text_input("Username", key="login_username")
+        st.text_input("Password", type="password", key="login_password")
+        st.form_submit_button(
+            "Log in", on_click=_attempt_login, args=(database_url,)
+        )
 
-    from ngo_shield.storage import Storage
 
+def _show_saved_alerts(alerts):
+    database_url = os.environ.get("DATABASE_URL")
     notice = st.session_state.pop("status_notice", None)
     if notice:
         st.warning(notice)
-
-    storage = Storage(database_url)
-    try:
-        storage.apply_migrations()
-        alerts = storage.list_alerts()
-    except Exception:
-        st.warning("Saved alerts are temporarily unavailable")
-        return
-
-    if not alerts:
-        return
 
     visible_statuses = st.multiselect(
         "Filter saved alerts by status",
@@ -128,10 +143,39 @@ def _show_saved_alerts():
 
 # Main dashboard logic
 def main():
+    database_url = os.environ.get("DATABASE_URL")
+    saved_alerts = None
+    if database_url:
+        from ngo_shield.storage import Storage
+
+        storage = Storage(database_url)
+        try:
+            storage.apply_migrations()
+        except Exception:
+            st.error("Database unavailable. Please try again later.")
+            return
+
+        if st.session_state.pop("login_database_error", False):
+            st.error("Database unavailable. Please try again later.")
+            return
+        if not st.session_state.get("user"):
+            _show_login_form(database_url)
+            return
+        try:
+            saved_alerts = storage.list_alerts()
+        except Exception:
+            st.error("Database unavailable. Please try again later.")
+            return
+
     st.title("NGO Shield AI - Security Log Analysis Dashboard")
-    _show_saved_alerts()
-    
-    # File upload section  
+    if database_url:
+        _show_saved_alerts(saved_alerts)
+        if st.button("Log out", key="logout"):
+            st.session_state.pop("user", None)
+            st.session_state.pop("login_username", None)
+            st.session_state.explanations.clear()
+            st.rerun()
+  
     uploaded_file = st.file_uploader("Upload log file", type=["log"])
     
     if uploaded_file is not None:
